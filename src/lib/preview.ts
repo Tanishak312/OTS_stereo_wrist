@@ -1,5 +1,6 @@
 import "server-only";
 import { DOMAINS, DOMAIN_BY_SLUG, type SetupId } from "./catalog";
+import { cached, fill, serveFile, type ObjectMeta } from "./preview-cache";
 import { encodeKeyPath, encodeQuery, signedGetHeaders } from "./r2-sign";
 
 // Preview videos, one or more per environment type, played on the site from
@@ -62,7 +63,9 @@ const LIST_TTL_MS = 5 * 60_000;
 const LIST_RETRY_MS = 60_000;
 
 type Clips = Record<SetupId, Record<string, string[]>>;
-let listed: { at: number; ttl: number; clips: Clips } | null = null;
+/** What the last listing said about each object: its ETag and size, for the disk cache. */
+type Meta = Map<string, ObjectMeta>;
+let listed: { at: number; ttl: number; clips: Clips; meta: Meta } | null = null;
 let listing: Promise<Clips> | null = null;
 
 /**
@@ -94,10 +97,10 @@ const xmlText = (s: string) =>
     dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" } as Record<string, string>)[name.toLowerCase()],
   );
 
-/** Every key in the preview bucket (ListObjectsV2, a read). Throws on any failure; callers fall back. */
-async function listKeys(cfg: Config): Promise<string[]> {
+/** Every object in the preview bucket with its ETag and size (ListObjectsV2, a read). Throws on any failure; callers fall back. */
+async function listKeys(cfg: Config): Promise<Meta> {
   const path = `/${encodeKeyPath(cfg.bucket)}`;
-  const keys: string[] = [];
+  const keys: Meta = new Map();
   let token: string | undefined;
   // A page holds 1,000 keys; 20 pages is far more than a preview bucket should ever hold.
   for (let page = 0; page < 20; page++) {
@@ -111,7 +114,12 @@ async function listKeys(cfg: Config): Promise<string[]> {
     const body = await res.text();
     // Status only: the error body names the bucket.
     if (!res.ok) throw new Error(`list answered ${res.status}`);
-    for (const m of body.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(xmlText(m[1]));
+    for (const [, item] of body.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+      const key = item.match(/<Key>([^<]*)<\/Key>/)?.[1];
+      if (key === undefined) continue;
+      const etag = xmlText(item.match(/<ETag>([^<]*)<\/ETag>/)?.[1] ?? "");
+      keys.set(xmlText(key), { etag, size: Number(item.match(/<Size>(\d+)<\/Size>/)?.[1] ?? -1) });
+    }
     token = /<IsTruncated>true<\/IsTruncated>/.test(body) ? body.match(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/)?.[1] : undefined;
     if (!token) return keys;
     token = xmlText(token);
@@ -119,24 +127,28 @@ async function listKeys(cfg: Config): Promise<string[]> {
   return keys;
 }
 
-/** Each environment type's clips (object keys, play order). Listed at most every few minutes; never throws. */
+/**
+ * Each environment type's clips (object keys, play order). Listed at most every few minutes; never throws.
+ * Only the very first call waits for R2. After that an expired listing is still answered straight away
+ * and refreshed in the background, so no visitor (and no page render) ever waits on a listing.
+ */
 async function clipKeys(cfg: Config): Promise<Clips> {
   if (listed && Date.now() - listed.at < listed.ttl) return listed.clips;
   // One listing at a time: requests arriving meanwhile share it.
   listing ??= listKeys(cfg)
-    .then((keys) => {
-      listed = { at: Date.now(), ttl: LIST_TTL_MS, clips: groupClips(keys) };
+    .then((meta) => {
+      listed = { at: Date.now(), ttl: LIST_TTL_MS, clips: groupClips([...meta.keys()]), meta };
       return listed.clips;
     })
     .catch((e) => {
       console.error("[preview] listing failed:", e instanceof Error ? e.message : "error", listed ? "(keeping the last listing)" : "(clip 1 only until it works)");
-      listed = { at: Date.now(), ttl: LIST_RETRY_MS, clips: listed?.clips ?? fallbackClips() };
+      listed = { at: Date.now(), ttl: LIST_RETRY_MS, clips: listed?.clips ?? fallbackClips(), meta: listed?.meta ?? new Map() };
       return listed.clips;
     })
     .finally(() => {
       listing = null;
     });
-  return listing;
+  return listed ? listed.clips : listing;
 }
 
 /**
@@ -196,18 +208,48 @@ export async function previewResponse(
 
   const path = `/${encodeKeyPath(cfg.bucket)}/${encodeKeyPath(key)}`;
   const useRange = range && RANGE_RE.test(range.trim()) ? range.trim() : null;
+  const headers = new Headers({
+    "content-type": "video/mp4",
+    "content-disposition": `inline; filename="${setup === "ego" ? "" : "head-wrist-"}${slug}${clip > 1 ? `-${clip}` : ""}.mp4"`,
+    "x-content-type-options": "nosniff",
+    // An hour in the visitor's browser; a clip replaced in the bucket shows up within that.
+    "cache-control": "private, max-age=3600",
+  });
+
+  // Already on this server's disk: no trip to R2 at all.
+  const meta = listed?.meta.get(key);
+  const file = await cached(key, meta);
+  if (file && meta) {
+    if (meta.etag) headers.set("etag", meta.etag);
+    return serveFile(file, meta.size, useRange, headers, method);
+  }
+  // Not yet: answer from R2 as before, and copy the whole clip to disk in the background for next time.
+  fill(key, meta, () =>
+    fetch(cfg.origin + path, {
+      headers: signedGetHeaders({ host: cfg.host, path, region: "auto", accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10 * 60_000),
+    }),
+  );
+
   let upstream: Response;
+  // Gives up if R2 hasn't started answering in 15 s; once it has, the bytes flow for as long as they take.
+  // (A plain AbortSignal.timeout here also aborted the body, so every stream was cut off 15 s in and the
+  // browser had to ask again for the rest: a stall in any clip that took longer than that to load.)
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), 15_000);
   try {
     upstream = await fetch(cfg.origin + path, {
       method: "GET",
       headers: signedGetHeaders({ host: cfg.host, path, region: "auto", accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey, range: useRange }),
       cache: "no-store",
-      // Gives up if R2 hasn't started answering; once bytes flow, the video plays on.
-      signal: AbortSignal.timeout(15_000),
+      signal: giveUp.signal,
     });
   } catch (e) {
     console.error("[preview] fetch failed", slug, e instanceof Error ? e.name : "error");
     return plain(502, "Preview unavailable");
+  } finally {
+    clearTimeout(timer);
   }
 
   if (upstream.status === 416) {
@@ -222,12 +264,6 @@ export async function previewResponse(
     return plain(upstream.status === 404 ? 404 : 502, upstream.status === 404 ? "Not found" : "Preview unavailable");
   }
 
-  const headers = new Headers({
-    "content-type": "video/mp4",
-    "content-disposition": `inline; filename="${setup === "ego" ? "" : "head-wrist-"}${slug}${clip > 1 ? `-${clip}` : ""}.mp4"`,
-    "x-content-type-options": "nosniff",
-    "cache-control": "private, max-age=600",
-  });
   for (const h of PASS) {
     const v = upstream.headers.get(h);
     if (v) headers.set(h, v);

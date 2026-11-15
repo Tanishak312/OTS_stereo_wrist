@@ -23,6 +23,16 @@ const CARD_PLAY = "ots:card-play";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * Get a card's video ready before the mouse arrives: only where a hover can start one (a mouse), and
+ * not when the visitor asked to save data or for less motion. Phones never hover, so they skip it.
+ */
+const canWarm = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+  !reducedMotion() &&
+  !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
 /** Where the card's thumbnail is now, measured when the dialog opens and again when it closes. */
 export type Origin = () => DOMRect | null;
 
@@ -65,6 +75,26 @@ export function VideoCard({
   const [progress, setProgress] = useState(0);
   const { clip, count, step } = useClips(domain.slug, setup);
   const play = hasClip && (hover || forced) && !paused;
+  // Once the card is on screen its video loads its first frames, paused and hidden, so a hover plays
+  // at once instead of starting the download then. It stays loaded after the mouse leaves.
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    const el = thumbRef.current;
+    if (!hasClip || warm || !el || !canWarm()) return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setWarm(true), { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasClip, warm]);
+  // Start and stop the (already loaded) video; stopping rewinds, so the next hover starts from the top.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (play) v.play().catch(() => {});
+    else {
+      v.pause();
+      if (v.currentTime) v.currentTime = 0;
+    }
+  }, [play, clip]);
 
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   useEffect(() => {
@@ -127,16 +157,15 @@ export function VideoCard({
           }`}
         >
           <Photo src={domain.image} alt="" className="absolute inset-0 h-full w-full" imgClassName={live ? "" : "group-hover/card:scale-[1.04]"} />
-          {play && (
+          {hasClip && (play || warm) && (
             <video
               ref={videoRef}
               // The clip holds both eyes side by side (16:5); covering a 16:10 box from the left shows exactly the left eye.
               src={clipSrc(domain.slug, clip, setup)}
               muted
-              autoPlay
               loop
               playsInline
-              preload="auto"
+              preload={play ? "auto" : "metadata"}
               disablePictureInPicture
               onContextMenu={(e) => e.preventDefault()}
               onPlaying={() => setLive(true)}
