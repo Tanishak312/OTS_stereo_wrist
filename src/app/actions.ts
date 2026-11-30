@@ -3,11 +3,17 @@
 import { kioskClient } from "@/lib/supabase";
 import { emailCustomer } from "@/lib/delivery";
 import { loadInventory } from "@/lib/inventory-server";
+import { allow, visitorIp } from "@/lib/rate-limit";
+import { settings } from "@/lib/settings";
 import { activeEnvironments, matchingBytes, matchingHours, pickedSkills, requestBreakdown, validatePayload, type RequestPayload } from "@/lib/selection";
 
 export type SubmitResult = { ok: true; token: string } | { ok: false; error: string };
 
 export async function submitRequest(payload: RequestPayload): Promise<SubmitResult> {
+  // Counted before anything else, so a script sending junk is limited too.
+  if (!allow("submit", await visitorIp(), settings.submitLimit, settings.submitWindowMs)) {
+    return { ok: false, error: "Too many requests from here. Wait a few minutes, then try again." };
+  }
   const invalid = validatePayload(payload);
   if (invalid) return { ok: false, error: invalid };
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { submitRequest } from "@/app/actions";
 import { DATASET, SETUP_BY_ID } from "@/lib/catalog";
+import { clampScreen, kioskSearch, parseKioskUrl, trailTo, type KioskUrlState, type Screen } from "@/lib/kiosk-url";
 import {
   EMPTY_CONTACT,
   EMPTY_SELECTION,
@@ -22,17 +23,6 @@ import { PreviewTabProvider } from "./Preview";
 import { useInventory } from "./InventoryContext";
 import { ArrowRight, BottomBar, CONTAINER, PrimaryButton, Progress, RestartIcon, SecondaryButton } from "./ui";
 
-type Screen =
-  | "landing"
-  | "setup"
-  | "environments"
-  | "tasks"
-  | "review"
-  | "contact-dataset"
-  | "contact-sample"
-  | "done-dataset"
-  | "done-sample";
-
 const STEP_OF: Partial<Record<Screen, [number, string]>> = {
   setup: [1, "Capture setup"],
   environments: [2, "Environments"],
@@ -46,14 +36,16 @@ const STEP_OF: Partial<Record<Screen, [number, string]>> = {
 const IDLE_MS = 90_000;
 const IDLE_WARNING_S = 20;
 
-export function Kiosk() {
-  const [history, setHistory] = useState<Screen[]>(["landing"]);
-  const [sel, setSel] = useState<Selection>(EMPTY_SELECTION);
+/** `initial`: the state read from the URL on the server (src/lib/kiosk-url.ts), so a shared link opens where it was shared. */
+export function Kiosk({ initial }: { initial?: KioskUrlState }) {
+  // A deep link starts with the steps before it in the trail, so in-app Back walks them.
+  const [history, setHistory] = useState<Screen[]>(() => trailTo(initial?.screen ?? "landing"));
+  const [sel, setSel] = useState<Selection>(initial?.sel ?? EMPTY_SELECTION);
   const [contact, setContact] = useState<Contact>(EMPTY_CONTACT);
   const [tokens, setTokens] = useState<Partial<Record<RequestKind, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The environment type shown in the preview card, kept the same from step 2 to step 4.
-  const [previewTab, setPreviewTab] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<string | null>(initial?.preview ?? null);
   const [pending, startTransition] = useTransition();
   // Which way the last navigation went, so the next screen slides in from the matching side.
   const [direction, setDirection] = useState<"forward" | "back">("forward");
@@ -62,13 +54,60 @@ export function Kiosk() {
 
   const screen = history[history.length - 1];
 
+  // The URL follows the screen and the picks. A step change is a new browser history entry (so the
+  // browser's Back / Forward move between steps); a change of picks within a step only rewrites the
+  // current one. `depth` counts the entries this visit has pushed above the one it arrived on.
+  const depth = useRef(0);
+  const nextNav = useRef<"push" | "replace">("replace");
+  const selRef = useRef(sel);
+  useEffect(() => {
+    selRef.current = sel;
+  }, [sel]);
+
+  useEffect(() => {
+    const url = window.location.pathname + kioskSearch({ screen, sel, preview: previewTab });
+    if (nextNav.current === "push") {
+      depth.current += 1;
+      window.history.pushState({ kioskDepth: depth.current }, "", url);
+    } else if (url !== window.location.pathname + window.location.search) {
+      window.history.replaceState({ kioskDepth: depth.current }, "", url);
+    }
+    nextNav.current = "replace";
+  }, [screen, sel, previewTab]);
+
+  // Browser Back / Forward: show the screen the URL names (the picks stay as they are now).
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const to = typeof e.state?.kioskDepth === "number" ? e.state.kioskDepth : 0;
+      const goingBack = to < depth.current;
+      depth.current = to;
+      const target = clampScreen(parseKioskUrl(new URLSearchParams(window.location.search)).screen, selRef.current);
+      setSubmitError(null);
+      setDirection(goingBack ? "back" : "forward");
+      setHistory((h) => {
+        const at = h.lastIndexOf(target);
+        if (goingBack) return at >= 0 ? h.slice(0, at + 1) : trailTo(target);
+        return h[h.length - 1] === target ? h : [...h, target];
+      });
+      nextNav.current = "replace"; // re-sync the entry's query to the current picks
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const go = useCallback((next: Screen) => {
     setSubmitError(null);
     setDirection("forward");
+    nextNav.current = "push";
     setHistory((h) => [...h, next]);
   }, []);
 
   const back = useCallback(() => {
+    // An entry this visit pushed is behind us: let the browser go back, so its history stays in step.
+    if (depth.current > 0) {
+      window.history.back();
+      return;
+    }
     setSubmitError(null);
     setDirection("back");
     setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
@@ -76,6 +115,7 @@ export function Kiosk() {
 
   const reset = useCallback(() => {
     setDirection("forward");
+    nextNav.current = "replace";
     setHistory(["landing"]);
     setSel(EMPTY_SELECTION);
     setContact(EMPTY_CONTACT);
