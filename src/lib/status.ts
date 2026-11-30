@@ -1,4 +1,4 @@
-import { lookupTable } from "./catalog";
+import { lookupTable, setupById, type SetupId } from "./catalog";
 import type { BreakdownEnvironment } from "./selection";
 
 export type RequestStatus = "submitted" | "in_review" | "approved" | "rejected" | "sample_sent";
@@ -27,9 +27,9 @@ export function statusView(status: RequestStatus, kind: RequestKind) {
   return { label: STATUS_BY_ID[status]?.label ?? status, tone: STATUS_BY_ID[status]?.tone ?? ("neutral" as const) };
 }
 
-/** A head + wrist sample has no Drive folder: its first email says it's being prepared, and an admin sends a shared bucket's keys later. */
+/** A sample with no Drive folder (head + wrist, UMI): its first email says it's being prepared, and an admin sends a shared bucket's keys later. */
 export function sampleByBucket(r: { kind: RequestKind; capture_setup: string }) {
-  return r.kind === "sample" && r.capture_setup === "head_wrist";
+  return r.kind === "sample" && setupById(r.capture_setup)?.sample === "bucket";
 }
 
 /**
@@ -55,7 +55,7 @@ export type OtsRequest = {
   token: string;
   kind: "dataset" | "sample";
   status: RequestStatus;
-  capture_setup: "ego" | "head_wrist";
+  capture_setup: SetupId;
   environments: string[];
   skills: string[];
   difficulties: ("easy" | "medium" | "hard")[];

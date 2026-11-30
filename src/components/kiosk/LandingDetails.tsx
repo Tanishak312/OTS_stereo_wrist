@@ -11,6 +11,9 @@ import { useInventory } from "./InventoryContext";
 import { PreviewVideo, useMinWidth, usePreviewSlugs } from "./Preview";
 import { ArrowRight, CONTAINER } from "./ui";
 
+/** "Two ways we record", "Three ways …": the heading follows how many devices there are. */
+const COUNT_WORD: Record<number, string> = { 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five" };
+
 const CTA_IMAGE = "/images/hero-section-explore-dataset-2.jpeg";
 const EASE = "ease-[var(--ease-out-expo)]";
 
@@ -330,11 +333,11 @@ export function LandingDetails({ onStart }: { onStart: () => void }) {
   return (
     <div className="bg-white text-ink">
       <section id="devices" className={`${CONTAINER} py-14 lg:pt-6 lg:pb-24`}>
-        <Heading eyebrow="Capture devices" title="Two ways we record" />
+        <Heading eyebrow="Capture devices" title={`${COUNT_WORD[DEVICES.length] ?? DEVICES.length} ways we record`} />
         <div className="mt-8 space-y-12 lg:mt-12">
           {DEVICES.map((d, i) => (
             <article key={d.id} className="group grid gap-6 md:grid-cols-2 md:items-center md:gap-10 lg:gap-16">
-              {/* The second device mirrors the first: text on the left, photo on the right. */}
+              {/* Every other device mirrors the one before: text on the left, photo on the right. */}
               <Reveal animation="animate-rise-in" className={i % 2 ? "md:order-last" : ""}>
                 <Photo
                   src={d.image}

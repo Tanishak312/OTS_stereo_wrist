@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bucketAccessEmail, datasetReceivedEmail, sampleLinkEmail, samplePreparingEmail, sendEmail } from "./email";
+import { setupById } from "./catalog";
 import { formatSize, type RequestKind } from "./selection";
 
 // How a request reaches the customer. Nothing here touches R2:
 //   Ego-centric sample   the Google Drive folder, emailed right after submit.
-//   Head + wrist sample  a note that it's being prepared; an admin later emails
-//                        the keys of a shared R2 bucket from the request page.
+//   Head + wrist / UMI   (any setup whose `sample` is "bucket") a note that it's being prepared;
+//   sample               an admin later emails the keys of a shared R2 bucket from the request page.
 //   Full dataset         a confirmation right after submit; an admin fills an R2
 //                        bucket by hand, then emails its keys from the request page.
 
@@ -37,8 +38,8 @@ export async function emailCustomer(client: SupabaseClient, req: CustomerEmailRe
     emailId = await sendEmail(
       req.kind === "dataset"
         ? datasetReceivedEmail({ to: req.email, name: req.name, token: req.token, hours: req.hours, size: req.bytes ? formatSize(req.bytes) : null })
-        : req.setup === "head_wrist"
-          ? samplePreparingEmail({ to: req.email, name: req.name, token: req.token })
+        : setupById(req.setup)?.sample === "bucket"
+          ? samplePreparingEmail({ to: req.email, name: req.name, token: req.token, setup: setupById(req.setup)!.name })
           : sampleLinkEmail({ to: req.email, name: req.name, link: sampleDriveUrl() }),
     );
   } catch (e) {

@@ -8,7 +8,7 @@ import { EMPTY_SELECTION, type Selection, type SkillPicks } from "./selection";
  *     &skills=food-beverage:tool-use,assembly&level=hard,medium&preview=food-beverage
  *
  *   step     setup | environments | tasks | review | details | sample-details   (none = landing)
- *   setup    ego | head_wrist
+ *   setup    ego | head_wrist | umi
  *   env      environment slugs, in the order picked
  *   skills   one per narrowed environment, "<env>:<skill>,<skill>"; "<env>:" = none kept.
  *            An environment with no skills entry keeps all of its skills.

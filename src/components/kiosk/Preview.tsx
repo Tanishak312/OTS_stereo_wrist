@@ -1,13 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { domainName, type SetupId } from "@/lib/catalog";
+import { SETUP_BY_ID, SETUPS, domainName, type CaptureSetup, type SetupId } from "@/lib/catalog";
 
 // Preview videos: one or more short clips per capture setup and environment type, streamed by
 // the server from /api/preview/<slug>?setup=<setup>&clip=<n> (src/lib/preview.ts). The browser
 // only ever knows that URL and how many clips each type has; never where the videos are stored.
 //   Ego-centric:  one stereo frame, both eyes side by side (16:5).
 //   Head + wrist: head stereo on top, left and right wrist below (16:10).
+//   UMI grippers: the mono head camera centred on top, the two gripper cameras below (16:10).
+// Each setup's frame is its `frame` in src/lib/catalog.ts.
 
 /** Clips per setup and environment type, as the server counted them. */
 export type ClipCounts = Readonly<Record<SetupId, Readonly<Record<string, number>>>>;
@@ -18,7 +20,11 @@ type Previews = {
   chosen: Readonly<Record<string, number>>;
   choose: (key: string, clip: number) => void;
 };
-const PreviewContext = createContext<Previews>({ counts: { ego: {}, head_wrist: {} }, chosen: {}, choose: () => {} });
+const PreviewContext = createContext<Previews>({
+  counts: Object.fromEntries(SETUPS.map((s) => [s.id, {}])) as ClipCounts,
+  chosen: {},
+  choose: () => {},
+});
 
 export function PreviewProvider({ clips, children }: { clips: ClipCounts; children: ReactNode }) {
   const [chosen, setChosen] = useState<Record<string, number>>({});
@@ -206,6 +212,17 @@ const HEAD_WRIST_VIEWS = [
   { name: "Left wrist", at: "bottom-0 left-0 h-1/2 w-1/2" },
   { name: "Right wrist", at: "right-0 bottom-0 h-1/2 w-1/2" },
 ];
+// The head camera is 16:9 inside the top half's 16:5 band: 711 of 1280 px wide, centred (make_umi_previews.py).
+const UMI_VIEWS = [
+  { name: "Head", at: "top-0 left-[22.2%] h-1/2 w-[55.6%]" },
+  { name: "Left gripper", at: "bottom-0 left-0 h-1/2 w-1/2" },
+  { name: "Right gripper", at: "right-0 bottom-0 h-1/2 w-1/2" },
+];
+const VIEWS: Record<CaptureSetup["frame"], { name: string; at: string }[]> = {
+  stereo: EGO_VIEWS,
+  quad: HEAD_WRIST_VIEWS,
+  mono_wrists: UMI_VIEWS,
+};
 
 const clock = (s: number) => {
   const t = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0;
@@ -245,7 +262,9 @@ export function PreviewVideo({
   const [hover, setHover] = useState(false);
   const [full, setFull] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hw = setup === "head_wrist";
+  const frame = SETUP_BY_ID[setup]?.frame ?? "stereo";
+  // Every setup but Ego-centric is a 16:10 frame with the head on top and the wrists below.
+  const hw = frame !== "stereo";
   const { clip, count, step } = useClips(slug, setup);
   // startAt belongs to the clip that was showing when this player opened (where a hover had got to).
   const firstClip = useRef(clip);
@@ -303,7 +322,7 @@ export function PreviewVideo({
   // Only the controls themselves take clicks, and only while visible; the bar's shading never
   // swallows a click meant for the video or the play button.
   const clickable = shown ? "pointer-events-auto" : "pointer-events-none group-has-[:focus-visible]:pointer-events-auto";
-  const views = hw ? HEAD_WRIST_VIEWS : EGO_VIEWS;
+  const views = VIEWS[frame];
   // In full screen the picture is centred and as large as fits (width-limited when upright, height-limited when wide).
   const picture = full
     ? `absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${hw ? "aspect-[16/10] w-[min(100%,160vh)]" : "aspect-[16/5] w-[min(100%,320vh)]"}`
@@ -343,7 +362,7 @@ export function PreviewVideo({
         onPlaying={() => setWaiting(false)}
         onCanPlay={() => setWaiting(false)}
         onError={() => setFailed(true)}
-        aria-label={`${domainName(slug)} ${hw ? "head and wrist " : ""}preview`}
+        aria-label={`${domainName(slug)} ${hw ? `${SETUP_BY_ID[setup].name} ` : ""}preview`}
         // Ego-centric on narrow players (phones): a little taller than the clip's 16:5, trimming each
         // eye's outer edges equally so the picture isn't a thin strip; from 448px wide the whole frame
         // shows. Head + wrist is 16:10 already and always shows whole.
@@ -360,7 +379,8 @@ export function PreviewVideo({
         {!failed && (
           <>
             <div aria-hidden="true" className={`absolute inset-0 ${fade}`}>
-              <span className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
+              {/* One head camera fills the top half on its own: the split is only between the wrists. */}
+              <span className={`absolute left-1/2 w-px bg-white/25 ${frame === "mono_wrists" ? "top-1/2 bottom-0" : "inset-y-0"}`} />
               {hw && <span className="absolute inset-x-0 top-1/2 h-px bg-white/25" />}
             </div>
             {views.map((v) => (

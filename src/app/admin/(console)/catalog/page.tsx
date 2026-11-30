@@ -11,8 +11,18 @@ export default async function CatalogPage() {
   const inv = await loadInventory();
   const all = totals(inv);
   const share = (h: number) => (all.hours ? `${((h / all.hours) * 100).toFixed(1)}%` : "—");
-  const domainRows = DOMAINS.map((d) => ({ d, t: totals(inv, { domains: [d.slug] }) })).sort((a, b) => b.t.hours - a.t.hours);
-  const skillRows = SKILLS.map((s) => ({ s, t: totals(inv, { skills: [s.slug] }) })).sort((a, b) => b.t.hours - a.t.hours);
+  // One hours column per capture setup (from SETUPS, so a new setup gets its own), then the total.
+  const hoursCell = (h: number) => (h > 0 ? formatHoursFine(h) : "—");
+  const breakdown = (name: string, filter: { domains?: string[]; skills?: string[] }) => {
+    const t = totals(inv, filter);
+    return { t, row: [name, ...SETUPS.map((s) => hoursCell(totals(inv, { ...filter, setup: s.id }).hours)), formatHoursFine(t.hours), share(t.hours), formatHours(t.episodes)] };
+  };
+  const byHours = (a: { t: { hours: number } }, b: { t: { hours: number } }) => b.t.hours - a.t.hours;
+  const domainRows = DOMAINS.map((d) => breakdown(d.name, { domains: [d.slug] })).sort(byHours);
+  const skillRows = SKILLS.map((s) => breakdown(s.name, { skills: [s.slug] })).sort(byHours);
+  const totalRow = ["Total", ...SETUPS.map((s) => hoursCell(totals(inv, { setup: s.id }).hours)), formatHoursFine(all.hours), all.hours ? "100%" : "—", formatHours(all.episodes)];
+  const head = (first: string) => [first, ...SETUPS.map((s) => `${s.name} (h)`), "Total (h)", "Share", "Episodes"];
+  const align: ("left" | "right")[] = ["left", ...SETUPS.map(() => "right" as const), "right", "right", "right"];
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Catalog</h1>
@@ -47,18 +57,12 @@ export default async function CatalogPage() {
       />
 
       <h2 className="mt-8 text-lg font-semibold">Environments ({DOMAINS.length})</h2>
-      <Table
-        head={["Domain", "Hours", "Share", "Episodes"]}
-        align={["left", "right", "right", "right"]}
-        rows={domainRows.map(({ d, t }) => [d.name, formatHoursFine(t.hours), share(t.hours), formatHours(t.episodes)])}
-      />
+      <p className="mt-1 text-sm text-muted">Hours per capture setup; share is of all setups together.</p>
+      <Table head={head("Domain")} align={align} rows={domainRows.map((r) => r.row)} total={totalRow} wide />
 
       <h2 className="mt-8 text-lg font-semibold">Manipulation skills ({SKILLS.length})</h2>
-      <Table
-        head={["Skill group", "Hours", "Share", "Episodes"]}
-        align={["left", "right", "right", "right"]}
-        rows={skillRows.map(({ s, t }) => [s.name, formatHoursFine(t.hours), share(t.hours), formatHours(t.episodes)])}
-      />
+      <p className="mt-1 text-sm text-muted">Hours per capture setup; share is of all setups together.</p>
+      <Table head={head("Skill group")} align={align} rows={skillRows.map((r) => r.row)} total={totalRow} wide />
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <div>
@@ -74,14 +78,15 @@ export default async function CatalogPage() {
   );
 }
 
-function Table({ head, rows, align }: { head: string[]; rows: (string | number)[][]; align: ("left" | "right")[] }) {
+/** `wide`: one column per setup; on a phone it scrolls sideways instead of squeezing every header into a stack. */
+function Table({ head, rows, align, total, wide = false }: { head: string[]; rows: (string | number)[][]; align: ("left" | "right")[]; total?: (string | number)[]; wide?: boolean }) {
   return (
     <div className="mt-3 overflow-x-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-sm">
+      <table className={`w-full border-collapse text-sm ${wide ? "min-w-[760px]" : ""}`}>
         <thead className="bg-surface text-xs font-semibold text-muted">
           <tr>
             {head.map((h, i) => (
-              <th key={h} scope="col" className={`px-4 py-2.5 ${align[i] === "right" ? "text-right" : "text-left"}`}>
+              <th key={h} scope="col" className={`px-4 py-2.5 align-bottom ${align[i] === "right" ? "text-right" : "text-left"}`}>
                 {h}
               </th>
             ))}
@@ -98,6 +103,17 @@ function Table({ head, rows, align }: { head: string[]; rows: (string | number)[
             </tr>
           ))}
         </tbody>
+        {total && (
+          <tfoot className="border-t-2 border-line bg-surface font-semibold">
+            <tr>
+              {total.map((c, i) => (
+                <td key={i} className={`px-4 py-2.5 ${align[i] === "right" ? "tabular text-right" : ""}`}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

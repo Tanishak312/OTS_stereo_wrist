@@ -72,10 +72,10 @@ export function sampleLinkEmail(p: { to: string; name: string; link: string }): 
   return { to: p.to, subject: "Your Awign dataset sample is ready", html, text };
 }
 
-/** Head + wrist free sample: no data yet, only that it's on the way. */
-export function samplePreparingEmail(p: { to: string; name: string; token: string }): Email {
+/** A free sample sent from a shared bucket (head + wrist, UMI grippers): no data yet, only that it's on the way. `setup` is its display name. */
+export function samplePreparingEmail(p: { to: string; name: string; token: string; setup: string }): Email {
   const first = firstName(p.name);
-  const body = "We've received your request for a free sample of the Awign head + wrist dataset, and we're preparing it now. As soon as it's ready, we'll share it with you by email.";
+  const body = `We've received your request for a free sample of the Awign ${p.setup} dataset, and we're preparing it now. As soon as it's ready, we'll share it with you by email.`;
   const quote = `Your request number is ${p.token}, in case you need to reach us about it.`;
   const text = [`Hi ${first},`, "", body, "", quote, "", "— Awign Robotics Data"].join("\n");
   const html = page(
@@ -106,7 +106,7 @@ export function datasetReceivedEmail(p: { to: string; name: string; token: strin
   return { to: p.to, subject: `We've received your dataset request (${p.token})`, html, text };
 }
 
-/** The keys to a bucket: a dataset's own (`summary` says what's in it), or the shared head + wrist sample bucket (null). */
+/** The keys to a bucket: a dataset's own (`summary` says what's in it), or a setup's shared sample bucket (null). */
 export function bucketAccessEmail(p: {
   to: string;
   name: string;

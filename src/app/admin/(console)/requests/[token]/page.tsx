@@ -158,7 +158,7 @@ export default async function RequestPage({
                 <span className="mt-0.5 block">{r.review_note}</span>
               </p>
             )}
-            {/* Once a head + wrist sample has its keys, a "we're preparing it" email would only confuse. */}
+            {/* Once a bucket sample (head + wrist, UMI) has its keys, a "we're preparing it" email would only confuse. */}
             {!(bucketSample && r.access_sent_at) && (
               <CustomerEmail
                 token={r.token}
@@ -173,6 +173,7 @@ export default async function RequestPage({
                 status={r.status}
                 kind={r.kind}
                 bucketSample={bucketSample}
+                setupName={SETUP_BY_ID[r.capture_setup]?.name ?? r.capture_setup}
                 email={r.email}
                 access={r.access_sent_at ? { bucket: r.access_bucket, keyId: r.access_key_id, sentAt: formatDateTime(r.access_sent_at) } : null}
               />

@@ -50,12 +50,15 @@ function misconfigured(why: string): null {
 //   home/home.mp4                 Ego-centric, clip 1 (always first)
 //   home/home-2.mp4               clip 2, then any other .mp4 in the folder in name order
 //   head-wrist/home/home.mp4      Head + wrist (head stereo on top, both wrists below), same naming
+//   umi-mono/home/home.mp4        UMI grippers (mono head centred on top, both gripper cameras below), same naming
 // The server lists the bucket to see what is there, so adding or removing a clip needs no code
 // change. The browser asks for /api/preview/<slug>?setup=<setup>&clip=<n> and never learns a file name.
 
 /** Where each setup's folders start in the bucket. Ego-centric was first, so it sits at the top. */
-const SETUP_FOLDER: Readonly<Record<SetupId, string>> = { ego: "", head_wrist: "head-wrist/" };
+const SETUP_FOLDER: Readonly<Record<SetupId, string>> = { ego: "", head_wrist: "head-wrist/", umi: "umi-mono/" };
 const SETUP_IDS = Object.keys(SETUP_FOLDER) as SetupId[];
+/** One empty entry per setup, so a new setup needs no change below. */
+const perSetup = <T>(make: () => T) => Object.fromEntries(SETUP_IDS.map((s) => [s, make()])) as Record<SetupId, T>;
 
 /** How long a listing is trusted before the bucket is listed again. */
 const LIST_TTL_MS = 5 * 60_000;
@@ -70,15 +73,15 @@ let listing: Promise<Clips> | null = null;
 
 /**
  * What the site falls back to if a listing fails: Ego-centric clip 1 at its fixed name (what it
- * served before it listed), and no head + wrist clips (there is no fixed set of those to assume).
+ * served before it listed), and no clips for the other setups (there is no fixed set of those to assume).
  */
-const fallbackClips = (): Clips => ({ ego: Object.fromEntries(DOMAINS.map((d) => [d.slug, [`${d.slug}/${d.slug}.mp4`]])), head_wrist: {} });
+const fallbackClips = (): Clips => ({ ...perSetup(() => ({})), ego: Object.fromEntries(DOMAINS.map((d) => [d.slug, [`${d.slug}/${d.slug}.mp4`]])) });
 
 const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** Group listed keys into each setup's and catalog type's clips, in play order. Keys outside those folders are ignored. */
 function groupClips(keys: string[]): Clips {
-  const clips = { ego: {}, head_wrist: {} } as Clips;
+  const clips: Clips = perSetup(() => ({}));
   for (const setup of SETUP_IDS) {
     for (const { slug } of DOMAINS) {
       const folder = `${SETUP_FOLDER[setup]}${slug}/`;
@@ -167,10 +170,10 @@ export type ClipCounts = Record<SetupId, Record<string, number>>;
 /** How many clips each setup's environment types have, for the page to know what to offer. Counts only, never names. */
 export async function previewClips(): Promise<ClipCounts> {
   const cfg = config();
-  if (!cfg) return { ego: {}, head_wrist: {} };
+  if (!cfg) return perSetup(() => ({}));
   const clips = await clipKeys(cfg);
   const count = (setup: SetupId) => Object.fromEntries(Object.entries(clips[setup]).map(([slug, keys]) => [slug, keys.length]));
-  return { ego: count("ego"), head_wrist: count("head_wrist") };
+  return Object.fromEntries(SETUP_IDS.map((s) => [s, count(s)])) as ClipCounts;
 }
 
 /** The clip number in ?clip=: 1 when absent; null when it is anything but a small whole number. */
@@ -210,7 +213,7 @@ export async function previewResponse(
   const useRange = range && RANGE_RE.test(range.trim()) ? range.trim() : null;
   const headers = new Headers({
     "content-type": "video/mp4",
-    "content-disposition": `inline; filename="${setup === "ego" ? "" : "head-wrist-"}${slug}${clip > 1 ? `-${clip}` : ""}.mp4"`,
+    "content-disposition": `inline; filename="${SETUP_FOLDER[setup].replace("/", "-")}${slug}${clip > 1 ? `-${clip}` : ""}.mp4"`,
     "x-content-type-options": "nosniff",
     // An hour in the visitor's browser; a clip replaced in the bucket shows up within that.
     "cache-control": "private, max-age=3600",

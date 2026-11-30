@@ -59,14 +59,17 @@ export function ReviewPanel({
   status,
   kind,
   bucketSample,
+  setupName,
   email,
   access,
 }: {
   token: string;
   status: RequestStatus;
   kind: "dataset" | "sample";
-  /** A head + wrist sample: delivered like a dataset, by emailing a bucket's keys. */
+  /** A sample sent from a shared bucket (head + wrist, UMI): delivered like a dataset, by emailing a bucket's keys. */
   bucketSample: boolean;
+  /** The capture setup's name: each such setup has its own shared sample bucket. */
+  setupName: string;
   email: string;
   /** What was sent, once it has been. Already formatted. */
   access: { bucket: string | null; keyId: string | null; sentAt: string | null } | null;
@@ -80,7 +83,7 @@ export function ReviewPanel({
     return (
       <div className="text-sm">
         <ol className="list-decimal space-y-2 pl-4">
-          <li>Use the shared head + wrist sample bucket in R2.</li>
+          <li>Use the shared {setupName} sample bucket in R2 (each setup has its own).</li>
           <li>Use an R2 API token that is Object Read only, for this bucket only.</li>
         </ol>
         <div className="mt-4">

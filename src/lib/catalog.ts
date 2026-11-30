@@ -21,7 +21,7 @@ export const DATASET = {
   delivery: "Stereo MP4 (H.265)",
 } as const;
 
-export type SetupId = "ego" | "head_wrist";
+export type SetupId = "ego" | "head_wrist" | "umi";
 
 export type CaptureSetup = {
   id: SetupId;
@@ -48,6 +48,19 @@ export type CaptureSetup = {
    * 17.9 on batch 6).
    */
   mcap: { gbPerHour: number; delivery: string } | null;
+  /**
+   * How its free sample goes out. "drive": a Google Drive link, emailed at once (the request
+   * becomes Sent). "bucket": the first email says it's being prepared; an admin later emails a
+   * shared R2 bucket's keys from the request page. Must agree with ots_record_customer_email
+   * (supabase/017_umi_setup.sql), which marks only "drive" samples Sent on the first email.
+   */
+  sample: "drive" | "bucket";
+  /**
+   * How the preview clip frames its cameras (src/components/kiosk/Preview.tsx):
+   * "stereo" both eyes side by side (16:5); "quad" head stereo on top, wrists below (16:10);
+   * "mono_wrists" one head camera centred on top, wrists below (16:10).
+   */
+  frame: "stereo" | "quad" | "mono_wrists";
 };
 
 // Hours and episode counts per setup come from the episode index.
@@ -61,6 +74,8 @@ export const SETUPS: CaptureSetup[] = [
     graded: true,
     gbPerHour: 6.2,
     mcap: { gbPerHour: 14, delivery: "MCAP (stereo video, IMU, calibration, transforms, session details; task annotations as an add-on)" },
+    sample: "drive",
+    frame: "stereo",
   },
   {
     id: "head_wrist",
@@ -71,6 +86,22 @@ export const SETUPS: CaptureSetup[] = [
     graded: false,
     gbPerHour: 38,
     mcap: null,
+    sample: "bucket",
+    frame: "quad",
+  },
+  {
+    // UMI-style handheld grippers: a mono head camera plus a camera on each gripper. From the
+    // umi_mono_wrist_grippers sheet (1,482 clips, 488.5 h, 7.32 TB = 15.0 GB/h, measured 2026-11-30).
+    id: "umi",
+    name: "UMI mono head + wrist grippers",
+    detail: "handheld grippers",
+    image: "/images/step-1-umi-rig.jpeg",
+    delivery: "Head + 2 gripper-camera MP4s (1080p, 30 fps), IMU + calibration",
+    graded: false,
+    gbPerHour: 15,
+    mcap: null,
+    sample: "bucket",
+    frame: "mono_wrists",
   },
 ];
 
@@ -217,6 +248,22 @@ export const DEVICES: { id: SetupId; name: string; summary: string; image: strin
       ["Video", "H.264"],
     ],
   },
+  {
+    // From the umi_mono_wrist_grippers sheet (every clip: 3 videos, 3 IMU logs, 1920 x 1080 at 30 fps).
+    id: "umi",
+    name: "UMI gripper rig",
+    summary: "Two handheld grippers, each with its own camera, plus a head camera, so every grasp is seen up close.",
+    image: "/images/step-1-umi-rig.jpeg",
+    specs: [
+      ["Cameras", "3: head, left gripper, right gripper"],
+      ["Head camera", "Mono, 1920 × 1080"],
+      ["Gripper cameras", "1920 × 1080 each"],
+      ["Frame rate", "30 fps"],
+      ["Motion", "IMU per camera"],
+      ["Gripper", "Jaw opening up to about 8.5 cm"],
+      ["Calibration", "Per camera"],
+    ],
+  },
 ];
 
 // The channels of real session.mcap files (read from three files, 2026-11-04).
@@ -233,8 +280,8 @@ export const MCAP_CONTENTS: [string, string][] = [
 export const MCAP_ADDONS: ReadonlySet<string> = new Set(["Task annotation"]);
 
 export const FAQS: [string, string][] = [
-  ["How do I get the free sample?", "Leave your details. For Ego-centric we email you a Google Drive link right away. For Head + wrist we email you access as soon as your sample is ready."],
-  ["What's in the sample?", "About 50 hours of recordings. Ego-centric comes as MCAP files, which already include the video. Head + wrist comes as MP4 videos with calibration."],
+  ["How do I get the free sample?", "Leave your details. For Ego-centric we email you a Google Drive link right away. For Head + wrist and the UMI grippers we email you access as soon as your sample is ready."],
+  ["What's in the sample?", "About 50 hours of recordings. Ego-centric comes as MCAP files, which already include the video. Head + wrist and the UMI grippers come as MP4 videos with calibration."],
   ["How is the full dataset delivered?", "We put the data you picked in a private cloud bucket and email you its access keys."],
   ["How do I download it?", "With any S3-compatible tool, such as the AWS CLI or rclone. The email has the command."],
   ["How long does it take?", "You get a confirmation by email right away. Your access details follow when the data is ready; bigger selections take longer."],
@@ -255,6 +302,8 @@ const bySlug = <T extends { slug: string }>(list: T[]) => lookupTable(list.map((
 export const DOMAIN_BY_SLUG = bySlug(DOMAINS);
 export const SKILL_BY_SLUG = bySlug(SKILLS);
 export const SETUP_BY_ID = lookupTable(SETUPS.map((s) => [s.id, s] as [string, CaptureSetup])) as Record<SetupId, CaptureSetup>;
+/** The setup a stored or sent value names, or undefined (a request row's capture_setup, a form field). */
+export const setupById = (id: string): CaptureSetup | undefined => (SETUP_BY_ID as Record<string, CaptureSetup>)[id];
 export const DIFFICULTY_BY_ID = lookupTable(DIFFICULTIES.map((d) => [d.id, d] as [string, (typeof DIFFICULTIES)[number]])) as Record<DifficultyId, (typeof DIFFICULTIES)[number]>;
 
 // Names for slugs from the episode sheet, including ones the catalog doesn't list yet.

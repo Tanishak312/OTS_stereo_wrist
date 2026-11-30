@@ -90,15 +90,17 @@ export function SetupStep({ sel, onChange }: { sel: Selection; onChange: (s: Sel
                   imgClassName="object-[50%_20%] group-hover:scale-[1.03]"
                 />
                 <div className="px-1.5 pt-2.5 pb-1.5 lg:px-2 lg:pt-4 lg:pb-2">
-                  <p className="text-[18px] font-semibold lg:text-[28px] lg:leading-tight lg:font-medium">{s.name}</p>
-                  <p className="mt-0.5 text-[13px] text-muted lg:mt-1 lg:text-[17px]">
+                  {/* 22px on desktop: three setups share two columns, and a long name ("UMI mono head + wrist grippers") reads as two calm lines, not two shouting ones.
+                      A "+" stays with the word before it, so no line starts with one. */}
+                  <p className="text-[18px] font-semibold text-balance lg:text-[22px] lg:leading-snug">{s.name.replace(" + ", `${String.fromCharCode(160)}+ `)}</p>
+                  <p className="mt-0.5 text-[13px] text-muted lg:mt-1.5 lg:text-[15px]">
                     {available ? (
                       <>
-                        <span className="tabular text-[15px] font-semibold text-brand lg:text-[24px]">{formatHours(t.hours)} h</span>
+                        <span className="tabular text-[15px] font-semibold text-brand lg:text-[20px]">{formatHours(t.hours)} h</span>
                         <span className="lg:ml-1.5"> available · {formatHours(t.episodes)} episodes</span>
                       </>
                     ) : (
-                      <span className="font-semibold text-ink/70 lg:text-[20px]">Coming soon · {s.detail}</span>
+                      <span className="font-semibold text-ink/70 lg:text-[17px]">Coming soon · {s.detail}</span>
                     )}
                   </p>
                 </div>
