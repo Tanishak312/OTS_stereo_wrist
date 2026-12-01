@@ -42,6 +42,16 @@ const P = "margin:0 0 16px;font-size:15px;line-height:1.5;color:#4b5563";
 const NOTE = "margin:20px 0 0;font-size:13px;line-height:1.5;color:#6b7280";
 const CODE = "margin:0 0 16px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#f5f7fa;border-radius:8px;padding:10px 12px;word-break:break-all";
 
+/** About Awign: closes every customer email, above the sign-off. */
+const ABOUT = [
+  "Over the last 10 years, Awign has raised $100M+ and deployed 1.5M+ workers across industries.",
+  "Leveraging our workforce network and operational expertise, we create 300K+ hours/month of Physical AI data across India, Latin America and Japan using stereo rigs, wrist cameras, UMI grippers and production-ready tactile + mocap rigs (720 taxels/hand).",
+  "We also deploy client-proprietary hardware through our Bring Your Own Stack (BYOS) model, provide end-to-end annotation, and deploy humanoids in live environments for teleoperation data and real-world RL.",
+];
+const aboutText = (): string[] => ABOUT.flatMap((a) => [a, ""]);
+const aboutHtml = (): string =>
+  `<hr style="border:none;border-top:1px solid #e4e7ec;margin:20px 0">\n${ABOUT.map((a) => `<p style="${P}">${esc(a)}</p>`).join("\n")}`;
+
 /** The frame every email shares. `body` is HTML: escape what goes in it. */
 function page(eyebrow: string, heading: string, body: string): string {
   return `<!doctype html><html><body style="margin:0;background:#f5f7fa;font-family:Inter,Arial,sans-serif;color:#0b1220">
@@ -61,13 +71,14 @@ export function sampleLinkEmail(p: { to: string; name: string; link: string }): 
   const first = firstName(p.name);
   const intro = "Your free sample of the Awign stereo egocentric dataset is ready: MCAP recordings from across our environment types, about 50 hours in all.";
   const how = "Each MCAP file holds the session's video along with its other streams, so that's all you need. Download the files you want from the folder, then open them in Foxglove or any MCAP reader.";
-  const text = [`Hi ${first},`, "", intro, "", `Open the Google Drive folder: ${p.link}`, "", how, "", "— Awign Robotics Data"].join("\n");
+  const text = [`Hi ${first},`, "", intro, "", `Open the Google Drive folder: ${p.link}`, "", how, "", ...aboutText(), "— Awign Robotics Data"].join("\n");
   const html = page(
     "Free sample",
     `Your sample is ready, ${first}.`,
     `<p style="${P}">${esc(intro)}</p>
 <a href="${esc(p.link)}" style="display:inline-block;background:#0a5bd3;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 24px;border-radius:999px">Open the Google Drive folder</a>
-<p style="${NOTE}">${esc(how)} If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>`,
+<p style="${NOTE}">${esc(how)} If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>
+${aboutHtml()}`,
   );
   return { to: p.to, subject: "Your Awign dataset sample is ready", html, text };
 }
@@ -88,11 +99,6 @@ export function samplePortalEmail(p: { to: string; name: string; link: string; p
   ];
   const valid = `Access valid until ${until}`;
   const oneLogin = "One active login at a time.";
-  const about = [
-    "Over the last 10 years, Awign has raised $100M+ and deployed 1.5M+ workers across industries.",
-    "Leveraging our workforce network and operational expertise, we create 300K+ hours/month of Physical AI data across India, Latin America and Japan using stereo rigs, wrist cameras, UMI grippers and production-ready tactile + mocap rigs (720 taxels/hand).",
-    "We also deploy client-proprietary hardware through our Bring Your Own Stack (BYOS) model, provide end-to-end annotation, and deploy humanoids in live environments for teleoperation data and real-world RL.",
-  ];
   const text = [
     `Hi ${first},`,
     "",
@@ -107,7 +113,7 @@ export function samplePortalEmail(p: { to: string; name: string; link: string; p
     "",
     oneLogin,
     "",
-    ...about.flatMap((a) => [a, ""]),
+    ...aboutText(),
     "Best regards,",
     "Team Awign",
   ].join("\n");
@@ -127,8 +133,7 @@ ${rows
 </table>
 <p style="${P};margin-bottom:4px"><strong style="color:#0b1220">${esc(valid)}</strong></p>
 <p style="${P}">${esc(oneLogin)}</p>
-<hr style="border:none;border-top:1px solid #e4e7ec;margin:20px 0">
-${about.map((a) => `<p style="${P}">${esc(a)}</p>`).join("\n")}
+${aboutHtml()}
 <p style="${P};margin-bottom:0">Best regards,<br>Team Awign</p>
 <p style="${NOTE}">If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>`,
   );
@@ -144,12 +149,13 @@ export function datasetReceivedEmail(p: { to: string; name: string; token: strin
   const summary = summaryLine(p);
   const body = "We've received your dataset request and we're preparing your data. It will take some time; when it's ready, we'll email you the details to access it.";
   const quote = `Your request number is ${p.token}, in case you need to reach us about it.`;
-  const text = [`Hi ${first},`, "", body, "", summary, quote, "", "— Awign Robotics Data"].join("\n");
+  const text = [`Hi ${first},`, "", body, "", summary, quote, "", ...aboutText(), "— Awign Robotics Data"].join("\n");
   const html = page(
     `Request received · ${p.token}`,
     `We've got your request, ${first}.`,
     `<p style="${P}">${esc(body)}</p>
-<p style="${P};margin-bottom:0"><strong style="color:#0b1220">${esc(summary)}</strong><br>${esc(quote)}</p>`,
+<p style="${P};margin-bottom:0"><strong style="color:#0b1220">${esc(summary)}</strong><br>${esc(quote)}</p>
+${aboutHtml()}`,
   );
   return { to: p.to, subject: `We've received your dataset request (${p.token})`, html, text };
 }
@@ -192,6 +198,7 @@ export function bucketAccessEmail(p: {
     "",
     private_,
     "",
+    ...aboutText(),
     "— Awign Robotics Data",
   ].join("\n");
   const html = page(
@@ -209,7 +216,8 @@ ${rows
 </table>
 <p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#4b5563">With the AWS CLI, set the two keys with <code>aws configure</code>, then run:</p>
 <p style="${CODE}">${esc(command)}</p>
-<p style="${NOTE}">${esc(private_)}</p>`,
+<p style="${NOTE}">${esc(private_)}</p>
+${aboutHtml()}`,
   );
   return { to: p.to, subject: `Your Awign ${noun} is ready (${p.token})`, html, text };
 }
