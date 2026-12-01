@@ -78,20 +78,46 @@ export function sampleLinkEmail(p: { to: string; name: string; link: string }): 
  */
 export function samplePortalEmail(p: { to: string; name: string; link: string; password: string; expires: Date }): Email {
   const first = firstName(p.name);
-  const until = p.expires.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) + " IST";
-  const intro = "Your free 50-hour sample of Awign's robotics data is ready: head + wrist, ego-centric stereo, UMI grippers and multi-camera recordings. Open the link below, sign in with the email and password here, then preview the files and download the ones you want.";
-  const rule = `The page works until ${until}, on the first browser you sign in with. Sign-ins from any other browser or device are refused, so please don't forward this email.`;
+  // The access's real end (supabase/018: 7 days from issue), as a date.
+  const until = p.expires.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
+  const thanks = "Thank you for requesting our sample data!";
+  const intro = "Here are your 50 free hours of egocentric data, covering diverse real-world environments, tasks and capture setups.";
   const rows: [string, string][] = [
     ["Email", p.to],
     ["Password", p.password],
   ];
-  const text = [`Hi ${first},`, "", intro, "", `Link: ${p.link}`, ...rows.map(([k, v]) => `${k}: ${v}`), "", rule, "", "— Awign Robotics Data"].join("\n");
+  const valid = `Access valid until ${until}`;
+  const oneLogin = "One active login at a time.";
+  const about = [
+    "Over the last 10 years, Awign has raised $100M+ and deployed 1.5M+ workers across industries.",
+    "Leveraging our workforce network and operational expertise, we create 300K+ hours/month of Physical AI data across India, Latin America and Japan using stereo rigs, wrist cameras, UMI grippers and production-ready tactile + mocap rigs (720 taxels/hand).",
+    "We also deploy client-proprietary hardware through our Bring Your Own Stack (BYOS) model, provide end-to-end annotation, and deploy humanoids in live environments for teleoperation data and real-world RL.",
+  ];
+  const text = [
+    `Hi ${first},`,
+    "",
+    thanks,
+    "",
+    intro,
+    "",
+    `Open the data portal: ${p.link}`,
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    "",
+    valid,
+    "",
+    oneLogin,
+    "",
+    ...about.flatMap((a) => [a, ""]),
+    "Best regards,",
+    "Team Awign",
+  ].join("\n");
   const html = page(
-    "Free sample",
-    `Your sample is ready, ${first}.`,
-    `<p style="${P}">${esc(intro)}</p>
-<a href="${esc(p.link)}" style="display:inline-block;background:#0a5bd3;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 24px;border-radius:999px">Open your sample</a>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 16px;font-size:14px;line-height:1.5">
+    "Free sample data",
+    `Hi ${first},`,
+    `<p style="${P}">${esc(thanks)}</p>
+<p style="${P}">${esc(intro)}</p>
+<a href="${esc(p.link)}" style="display:inline-block;background:#0a5bd3;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 24px;border-radius:999px">Open the data portal</a>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 12px;font-size:14px;line-height:1.5">
 ${rows
   .map(
     ([k, v]) =>
@@ -99,9 +125,14 @@ ${rows
   )
   .join("\n")}
 </table>
-<p style="${NOTE}">${esc(rule)} If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>`,
+<p style="${P};margin-bottom:4px"><strong style="color:#0b1220">${esc(valid)}</strong></p>
+<p style="${P}">${esc(oneLogin)}</p>
+<hr style="border:none;border-top:1px solid #e4e7ec;margin:20px 0">
+${about.map((a) => `<p style="${P}">${esc(a)}</p>`).join("\n")}
+<p style="${P};margin-bottom:0">Best regards,<br>Team Awign</p>
+<p style="${NOTE}">If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>`,
   );
-  return { to: p.to, subject: "Your Awign 50-hour sample is ready", html, text };
+  return { to: p.to, subject: "Your 50 free hours of Awign egocentric data", html, text };
 }
 
 const summaryLine = (p: { hours: number; size: string | null }) =>

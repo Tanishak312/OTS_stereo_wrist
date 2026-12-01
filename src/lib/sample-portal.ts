@@ -187,12 +187,15 @@ export async function deviceSecret(create: boolean): Promise<string | null> {
 export const isAccessId = (s: string) => /^[0-9a-f]{32}$/.test(s);
 
 /**
- * "Signed in on this browser", separate from the browser's identity above. Signing out clears only
- * this: the access stays bound to the browser, so the same browser signs back in with the password
- * while every other browser is still refused. (Clearing the identity would lock the customer out of
- * their own sample; freeing the access would let anyone sign out and hand the password on.)
+ * "Signed in on this browser" for the file links, separate from the browser's identity above. The page
+ * itself never uses it: it asks for the password every time it opens. Set at each sign-in for a few
+ * hours, so preview / download links work in this browser after signing in, and cleared on sign-out.
+ * The access stays bound to the browser either way, so the same browser signs back in with the
+ * password while every other browser is still refused. (Clearing the identity would lock the customer
+ * out of their own sample; freeing the access would let anyone sign out and hand the password on.)
  */
 export const SIGNED_IN_COOKIE = "ots_sample_in";
+const SIGNED_IN_SECONDS = 8 * 3600;
 
 export async function signedIn(access: string): Promise<boolean> {
   return (await cookies()).get(SIGNED_IN_COOKIE)?.value === access;
@@ -200,6 +203,6 @@ export async function signedIn(access: string): Promise<boolean> {
 
 export async function setSignedIn(access: string | null): Promise<void> {
   const jar = await cookies();
-  if (access) jar.set(SIGNED_IN_COOKIE, access, { path: "/", httpOnly: true, secure: settings.cookieSecure, sameSite: "lax", maxAge: 8 * 24 * 3600 });
+  if (access) jar.set(SIGNED_IN_COOKIE, access, { path: "/", httpOnly: true, secure: settings.cookieSecure, sameSite: "lax", maxAge: SIGNED_IN_SECONDS });
   else jar.set(SIGNED_IN_COOKIE, "", { path: "/", httpOnly: true, secure: settings.cookieSecure, sameSite: "lax", maxAge: 0 });
 }
