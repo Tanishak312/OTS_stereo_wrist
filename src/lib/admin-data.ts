@@ -27,6 +27,19 @@ export async function loadRequests(): Promise<Loaded<{ rows: OtsRequest[]; trunc
   return { data: { rows: data as OtsRequest[], truncated: data.length === LIST_LIMIT }, error: null };
 }
 
+export type SampleAccessInfo = { access_id: string; expires_at: string; bound_at: string | null; last_seen_at: string | null; created_at: string };
+
+/** A head + wrist / UMI sample's sign-in page (supabase/018_sample_portal.sql), or null if none was made yet. */
+export async function loadSampleAccess(token: string): Promise<Loaded<SampleAccessInfo | null>> {
+  const supabase = await adminClient();
+  const { data, error } = await supabase.rpc("ots_sample_access_info", { p_token: token });
+  if (error) {
+    return { data: null, error: error.code === "PGRST202" ? "Sample sign-in isn't set up in Supabase yet. Run supabase/018_sample_portal.sql." : explain(error) };
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as SampleAccessInfo | undefined;
+  return { data: row ?? null, error: null };
+}
+
 export async function loadRequest(token: string): Promise<Loaded<{ request: OtsRequest | null; events: OtsEvent[] }>> {
   const supabase = await adminClient();
   const { data, error } = await supabase.from("ots_requests").select("*").eq("token", token).maybeSingle();

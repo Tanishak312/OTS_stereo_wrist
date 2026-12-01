@@ -67,7 +67,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Requests</h1>
-      <p className="mt-1 text-sm text-muted">Full-dataset requests wait for you to fill a bucket and send its access. So do head + wrist and UMI samples, each from its setup's shared bucket. Ego-centric samples go out by themselves.</p>
+      <p className="mt-1 text-sm text-muted">Full-dataset requests wait for you to fill a bucket and send its access. Free samples go out by themselves: a Google Drive link for Ego-centric, a sign-in page for Head + wrist and UMI.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpis.map((k) => (

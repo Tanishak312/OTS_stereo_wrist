@@ -232,8 +232,7 @@ export function Kiosk({ initial }: { initial?: KioskUrlState }) {
             token={tokens[screen === "done-dataset" ? "dataset" : "sample"] ?? ""}
             email={contact.email.trim()}
             hours={DATASET.sampleHours}
-            // A sample sent from a shared bucket (head + wrist, UMI) is "being prepared"; Ego-centric's Drive link goes at once.
-            preparing={screen !== "done-dataset" && !!sel.setup && SETUP_BY_ID[sel.setup].sample === "bucket"}
+            sampleVia={sel.setup ? SETUP_BY_ID[sel.setup].sample : "drive"}
             canUpsell={!tokens[screen === "done-dataset" ? "sample" : "dataset"]}
             onUpsell={() => go(screen === "done-dataset" ? "contact-sample" : "contact-dataset")}
             onHome={reset}

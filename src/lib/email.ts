@@ -72,19 +72,36 @@ export function sampleLinkEmail(p: { to: string; name: string; link: string }): 
   return { to: p.to, subject: "Your Awign dataset sample is ready", html, text };
 }
 
-/** A free sample sent from a shared bucket (head + wrist, UMI grippers): no data yet, only that it's on the way. `setup` is its display name. */
-export function samplePreparingEmail(p: { to: string; name: string; token: string; setup: string }): Email {
+/**
+ * The free 50-hour sample on its own sign-in page (the whole sample bucket, whichever setup it was
+ * requested from): the link, the email and the password, which work for 7 days on the first browser.
+ */
+export function samplePortalEmail(p: { to: string; name: string; link: string; password: string; expires: Date }): Email {
   const first = firstName(p.name);
-  const body = `We've received your request for a free sample of the Awign ${p.setup} dataset, and we're preparing it now. As soon as it's ready, we'll share it with you by email.`;
-  const quote = `Your request number is ${p.token}, in case you need to reach us about it.`;
-  const text = [`Hi ${first},`, "", body, "", quote, "", "— Awign Robotics Data"].join("\n");
+  const until = p.expires.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) + " IST";
+  const intro = "Your free 50-hour sample of Awign's robotics data is ready: head + wrist, ego-centric stereo, UMI grippers and multi-camera recordings. Open the link below, sign in with the email and password here, then preview the files and download the ones you want.";
+  const rule = `The page works until ${until}, on the first browser you sign in with. Sign-ins from any other browser or device are refused, so please don't forward this email.`;
+  const rows: [string, string][] = [
+    ["Email", p.to],
+    ["Password", p.password],
+  ];
+  const text = [`Hi ${first},`, "", intro, "", `Link: ${p.link}`, ...rows.map(([k, v]) => `${k}: ${v}`), "", rule, "", "— Awign Robotics Data"].join("\n");
   const html = page(
-    `Free sample · ${p.token}`,
-    `We're preparing your sample, ${first}.`,
-    `<p style="${P}">${esc(body)}</p>
-<p style="${P};margin-bottom:0">${esc(quote)}</p>`,
+    "Free sample",
+    `Your sample is ready, ${first}.`,
+    `<p style="${P}">${esc(intro)}</p>
+<a href="${esc(p.link)}" style="display:inline-block;background:#0a5bd3;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 24px;border-radius:999px">Open your sample</a>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 16px;font-size:14px;line-height:1.5">
+${rows
+  .map(
+    ([k, v]) =>
+      `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:6px 0;font-family:Menlo,Consolas,monospace;font-size:14px;word-break:break-all">${esc(v)}</td></tr>`,
+  )
+  .join("\n")}
+</table>
+<p style="${NOTE}">${esc(rule)} If the button doesn't work, paste this into your browser:<br><a href="${esc(p.link)}" style="color:#0a5bd3;word-break:break-all">${esc(p.link)}</a></p>`,
   );
-  return { to: p.to, subject: `We're preparing your Awign sample (${p.token})`, html, text };
+  return { to: p.to, subject: "Your Awign 50-hour sample is ready", html, text };
 }
 
 const summaryLine = (p: { hours: number; size: string | null }) =>

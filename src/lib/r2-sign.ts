@@ -61,3 +61,38 @@ export function signedGetHeaders(opts: {
     authorization: `AWS4-HMAC-SHA256 Credential=${opts.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}`,
   };
 }
+
+/**
+ * A presigned GET: the query string that lets whoever holds the URL fetch `path` (already
+ * encoded, starting with "/") on `host`, and nothing else, until `expiresSeconds` have passed.
+ * The secret signs it and stays here; the URL carries only the access key's id and the signature.
+ * `params` are extra signed query parameters, e.g. response-content-disposition.
+ * Checked against AWS's presigned-URL worked example (SigV4 docs, "Example: presigned URL").
+ */
+export function presignedGetQuery(opts: {
+  host: string;
+  path: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  expiresSeconds: number;
+  params?: Record<string, string>;
+  now?: Date;
+}): string {
+  const amzDate = (opts.now ?? new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const day = amzDate.slice(0, 8);
+  const scope = `${day}/${opts.region}/s3/aws4_request`;
+  const query: Record<string, string> = {
+    ...opts.params,
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${opts.accessKeyId}/${scope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(Math.max(1, Math.min(604800, Math.round(opts.expiresSeconds)))),
+    "X-Amz-SignedHeaders": "host",
+  };
+  const canonical = ["GET", opts.path, encodeQuery(query), `host:${opts.host}`, "", "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
+  const key = hmac(hmac(hmac(hmac(`AWS4${opts.secretAccessKey}`, day), opts.region), "s3"), "aws4_request");
+  const signature = createHmac("sha256", key).update(toSign, "utf8").digest("hex");
+  return `${encodeQuery(query)}&X-Amz-Signature=${signature}`;
+}

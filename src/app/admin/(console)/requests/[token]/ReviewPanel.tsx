@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { changeStatus, resendCustomerEmail, sendBucketAccess, type ActionState } from "@/app/admin/actions";
+import { changeStatus, resendCustomerEmail, resetSampleDevice, sendBucketAccess, type ActionState } from "@/app/admin/actions";
 import type { RequestStatus } from "@/lib/status";
 
 const BUTTON_SECONDARY = "h-10 w-full rounded-lg border border-line bg-white text-sm font-medium hover:bg-surface disabled:opacity-60";
@@ -24,7 +24,7 @@ export function CustomerEmail({
   error,
 }: {
   token: string;
-  /** "Google Drive link", "Preparing notice" or "Confirmation". */
+  /** "Google Drive link", "Sign-in link" or "Confirmation". */
   what: string;
   /** Already formatted: this file runs in the browser. */
   sentAt: string | null;
@@ -54,22 +54,60 @@ export function CustomerEmail({
   );
 }
 
+/**
+ * A head + wrist or UMI sample's sign-in page: which browser holds it, until when, and a way to free
+ * it from that browser (the customer lost the cookie, or changed computer). "Send again" above sends
+ * a new password instead.
+ */
+export function SampleAccess({
+  token,
+  info,
+}: {
+  token: string;
+  /** Already formatted: this file runs in the browser. Null: no sign-in made yet. */
+  info: { bound: boolean; boundAt: string | null; lastSeen: string | null; expires: string; expired: boolean } | null;
+}) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(resetSampleDevice, { error: null });
+  if (!info) return <p className="text-sm text-muted">No sign-in made for this sample yet. &ldquo;Send again&rdquo; makes one and emails it.</p>;
+  return (
+    <form action={action} className="space-y-2 text-sm">
+      <input type="hidden" name="token" value={token} />
+      <p>
+        <span className="font-medium">Sample page</span>
+        <span className="block text-xs text-muted">
+          {info.expired ? "Expired" : "Open until"} {info.expires}
+        </span>
+      </p>
+      <p>
+        {info.bound ? (
+          <>
+            In use on one browser since {info.boundAt}
+            {info.lastSeen && <span className="block text-xs text-muted">Last opened {info.lastSeen}</span>}
+          </>
+        ) : (
+          <span className="text-muted">Not signed in yet: the first browser to sign in keeps it.</span>
+        )}
+      </p>
+      <ErrorNote message={state.error} />
+      {info.bound && (
+        <button type="submit" disabled={pending} className={BUTTON_SECONDARY}>
+          {pending ? "Freeing…" : "Free it from that browser"}
+        </button>
+      )}
+    </form>
+  );
+}
+
 export function ReviewPanel({
   token,
   status,
   kind,
-  bucketSample,
-  setupName,
   email,
   access,
 }: {
   token: string;
   status: RequestStatus;
   kind: "dataset" | "sample";
-  /** A sample sent from a shared bucket (head + wrist, UMI): delivered like a dataset, by emailing a bucket's keys. */
-  bucketSample: boolean;
-  /** The capture setup's name: each such setup has its own shared sample bucket. */
-  setupName: string;
   email: string;
   /** What was sent, once it has been. Already formatted. */
   access: { bucket: string | null; keyId: string | null; sentAt: string | null } | null;
@@ -77,21 +115,6 @@ export function ReviewPanel({
   const [state, action, pending] = useActionState<ActionState, FormData>(changeStatus, { error: null });
   const [note, setNote] = useState("");
   const open = status === "submitted" || status === "in_review";
-
-  if (bucketSample) {
-    if (access) return <AccessSent token={token} email={email} access={access} />;
-    return (
-      <div className="text-sm">
-        <ol className="list-decimal space-y-2 pl-4">
-          <li>Use the shared {setupName} sample bucket in R2 (each setup has its own).</li>
-          <li>Use an R2 API token that is Object Read only, for this bucket only.</li>
-        </ol>
-        <div className="mt-4">
-          <AccessForm token={token} email={email} initialBucket="" />
-        </div>
-      </div>
-    );
-  }
 
   // Free samples skip approval: they go out on their own.
   if (kind === "sample") {

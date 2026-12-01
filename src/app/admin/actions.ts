@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { seenCookie, seenCookieCleared } from "@/lib/admin-session";
 import { adminClient } from "@/lib/supabase";
 import { cleanAccess, emailBucketAccess, emailCustomer, validateAccess } from "@/lib/delivery";
-import { sampleByBucket, type OtsRequest, type RequestStatus } from "@/lib/status";
+import { samplePortal, type OtsRequest, type RequestStatus } from "@/lib/status";
 
 export type ActionState = { error: string | null };
 
@@ -98,25 +98,50 @@ async function loadForEmail(token: string) {
   return { supabase, request: data as OtsRequest | null };
 }
 
-/** Sends the automatic email again: the Drive link, the "being prepared" note, or the confirmation. */
+/**
+ * Sends the automatic email again: the Drive link, the confirmation, or for a head + wrist / UMI
+ * sample a NEW password (the old one stops working, the page is freed from its browser and open
+ * for another 7 days).
+ */
 export async function resendCustomerEmail(_prev: ActionState, form: FormData): Promise<ActionState> {
   const token = String(form.get("token") ?? "");
   const { supabase, request: r } = await loadForEmail(token);
   if (!r) return { error: `Couldn't load ${token}.` };
 
-  const failed = await emailCustomer(supabase, {
-    token: r.token,
-    kind: r.kind,
-    email: r.email,
-    name: r.full_name,
-    setup: r.capture_setup,
-    hours: r.matching_hours,
-    bytes: r.matching_bytes,
-  });
+  const failed = await emailCustomer(
+    supabase,
+    {
+      token: r.token,
+      kind: r.kind,
+      email: r.email,
+      name: r.full_name,
+      setup: r.capture_setup,
+      hours: r.matching_hours,
+      bytes: r.matching_bytes,
+    },
+    { resend: true },
+  );
   revalidatePath("/admin");
   revalidatePath(`/admin/requests/${token}`);
   if (failed) return { error: `It didn't go out: ${failed}` };
   redirect(`/admin/requests/${encodeURIComponent(token)}?done=email_sent`);
+}
+
+/**
+ * Frees a head + wrist / UMI sample's page from the browser that signed in, so the customer can
+ * sign in again (same password) on another one. Nothing is emailed.
+ */
+export async function resetSampleDevice(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const token = String(form.get("token") ?? "");
+  const { supabase, request: r } = await loadForEmail(token);
+  if (!r || !samplePortal(r)) return { error: `${token} isn't a head + wrist or UMI sample.` };
+  const { error } = await supabase.rpc("ots_sample_reset_device", { p_token: token });
+  if (error) {
+    console.error("[resetSampleDevice]", token, error.code, error.message);
+    return { error: error.code === "PGRST202" ? "Run supabase/018_sample_portal.sql first." : `Couldn't free it: ${error.message}` };
+  }
+  revalidatePath(`/admin/requests/${token}`);
+  redirect(`/admin/requests/${encodeURIComponent(token)}?done=device_reset`);
 }
 
 /**
@@ -137,7 +162,8 @@ export async function sendBucketAccess(_prev: ActionState, form: FormData): Prom
 
   const { supabase, request: r } = await loadForEmail(token);
   if (!r) return { error: `Couldn't load ${token}.` };
-  if (!(r.kind === "dataset" || sampleByBucket(r)) || r.status === "rejected") return { error: `${token} can't be given access.` };
+  // Samples have their own sign-in page now (samplePortal); bucket keys are for datasets only.
+  if (r.kind !== "dataset" || r.status === "rejected") return { error: `${token} can't be given access.` };
 
   try {
     await emailBucketAccess({ token: r.token, kind: r.kind, email: r.email, name: r.full_name, hours: r.matching_hours, bytes: r.matching_bytes }, access);

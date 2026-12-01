@@ -23,7 +23,7 @@ export function Success({
   token,
   email,
   hours,
-  preparing,
+  sampleVia,
   canUpsell,
   onUpsell,
   onHome,
@@ -32,8 +32,8 @@ export function Success({
   token: string;
   email: string;
   hours: number;
-  /** A head + wrist sample: nothing to send yet, only a note that it's being prepared. */
-  preparing: boolean;
+  /** How a sample goes out: a Google Drive link, or a sign-in page (head + wrist, UMI). */
+  sampleVia: "drive" | "portal";
   canUpsell: boolean;
   onUpsell: () => void;
   onHome: () => void;
@@ -63,13 +63,13 @@ export function Success({
         )}
       </p>
       <h1 className="mt-4 animate-fade-up text-[26px] leading-[1.2] font-medium tracking-[-0.01em] lg:text-[36px]" style={delay(320)}>
-        {preparing ? "We're preparing your sample." : kind === "sample" ? `Your ${hours}-hour sample is on the way.` : copy.title}
+        {kind === "sample" ? `Your ${hours}-hour sample is on the way.` : copy.title}
       </h1>
       <p className="mt-3 animate-fade-up text-[16px] text-muted lg:text-[18px]" style={delay(380)}>
         {kind === "dataset" ? (
           <>A confirmation is on its way to {email}. Your access details follow when the data is ready.</>
-        ) : preparing ? (
-          <>We&rsquo;ll share it with {email} by email as soon as it&rsquo;s ready.</>
+        ) : sampleVia === "portal" ? (
+          <>A sign-in link and password are going to {email}. They open your sample on one browser for 7 days.</>
         ) : (
           <>Google Drive link going to {email}</>
         )}

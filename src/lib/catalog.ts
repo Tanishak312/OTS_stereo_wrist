@@ -49,12 +49,12 @@ export type CaptureSetup = {
    */
   mcap: { gbPerHour: number; delivery: string } | null;
   /**
-   * How its free sample goes out. "drive": a Google Drive link, emailed at once (the request
-   * becomes Sent). "bucket": the first email says it's being prepared; an admin later emails a
-   * shared R2 bucket's keys from the request page. Must agree with ots_record_customer_email
-   * (supabase/017_umi_setup.sql), which marks only "drive" samples Sent on the first email.
+   * How its free sample goes out, emailed at once either way (the request becomes Sent):
+   * "drive": a Google Drive link. "portal": a sign-in link with an email + password that opens the
+   * sample on one browser only (src/app/sample, supabase/018_sample_portal.sql, whose
+   * ots_sample_by_bucket() must list the same setups).
    */
-  sample: "drive" | "bucket";
+  sample: "drive" | "portal";
   /**
    * How the preview clip frames its cameras (src/components/kiosk/Preview.tsx):
    * "stereo" both eyes side by side (16:5); "quad" head stereo on top, wrists below (16:10);
@@ -86,7 +86,7 @@ export const SETUPS: CaptureSetup[] = [
     graded: false,
     gbPerHour: 38,
     mcap: null,
-    sample: "bucket",
+    sample: "portal",
     frame: "quad",
   },
   {
@@ -100,7 +100,7 @@ export const SETUPS: CaptureSetup[] = [
     graded: false,
     gbPerHour: 15,
     mcap: null,
-    sample: "bucket",
+    sample: "portal",
     frame: "mono_wrists",
   },
 ];
@@ -280,7 +280,7 @@ export const MCAP_CONTENTS: [string, string][] = [
 export const MCAP_ADDONS: ReadonlySet<string> = new Set(["Task annotation"]);
 
 export const FAQS: [string, string][] = [
-  ["How do I get the free sample?", "Leave your details. For Ego-centric we email you a Google Drive link right away. For Head + wrist and the UMI grippers we email you access as soon as your sample is ready."],
+  ["How do I get the free sample?", "Leave your details and we email it right away. For Ego-centric that's a Google Drive link. For Head + wrist and the UMI grippers it's a private page with your own sign-in: preview the files and download them one by one, for 7 days, on the browser you first sign in with."],
   ["What's in the sample?", "About 50 hours of recordings. Ego-centric comes as MCAP files, which already include the video. Head + wrist and the UMI grippers come as MP4 videos with calibration."],
   ["How is the full dataset delivered?", "We put the data you picked in a private cloud bucket and email you its access keys."],
   ["How do I download it?", "With any S3-compatible tool, such as the AWS CLI or rclone. The email has the command."],

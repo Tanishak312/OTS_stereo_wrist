@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { KindBadge, StatusPill } from "@/components/admin/StatusPill";
 import { DIFFICULTY_BY_ID, SETUP_BY_ID, deliveryContents, domainName, skillName } from "@/lib/catalog";
-import { formatDateTime, loadRequest } from "@/lib/admin-data";
+import { formatDateTime, loadRequest, loadSampleAccess } from "@/lib/admin-data";
 import { loadInventory } from "@/lib/inventory-server";
 import { formatHours, formatHoursFine, formatSize, requestBreakdown, type BreakdownEnvironment } from "@/lib/selection";
-import { intendedUse, sampleByBucket, statusView } from "@/lib/status";
-import { CustomerEmail, ReviewPanel } from "./ReviewPanel";
+import { intendedUse, samplePortal, statusView } from "@/lib/status";
+import { CustomerEmail, ReviewPanel, SampleAccess } from "./ReviewPanel";
 
 type Params = { token: string };
 
@@ -20,6 +20,7 @@ const DONE_COPY: Record<string, string> = {
   sample_sent: "Sample marked as sent.",
   email_sent: "Email sent.",
   access_sent: "Bucket access emailed.",
+  device_reset: "Sample page freed from its browser: the next browser to sign in keeps it.",
 };
 
 export default async function RequestPage({
@@ -56,7 +57,9 @@ export default async function RequestPage({
 
   const doneMsg = done ? DONE_COPY[done] : undefined;
   const dataset = r.kind === "dataset";
-  const bucketSample = sampleByBucket(r);
+  const portal = samplePortal(r);
+  // A head + wrist / UMI sample's sign-in page; a failure to load it is shown, not hidden.
+  const access = portal ? await loadSampleAccess(r.token) : null;
   const inventory = await loadInventory();
   // A request keeps the numbers from when it was made; older ones have none, so they use today's.
   const breakdown = dataset
@@ -111,7 +114,7 @@ export default async function RequestPage({
               <Item label="Capture setup" value={SETUP_BY_ID[r.capture_setup]?.name ?? r.capture_setup} />
               <Item label="Matching hours (when requested)" value={`${formatHours(r.matching_hours)} h`} />
               {dataset && <Item label="Size (when requested)" value={r.matching_bytes ? `≈ ${formatSize(r.matching_bytes)}` : "—"} />}
-              <Item label="Delivery" value={dataset ? `${contents} · R2 bucket` : bucketSample ? `${contents} · shared R2 bucket` : "MCAP files · Google Drive folder, the same for everyone"} />
+              <Item label="Delivery" value={dataset ? `${contents} · R2 bucket` : portal ? `${contents} · sign-in page, 7 days, one browser` : "MCAP files · Google Drive folder, the same for everyone"} />
               <Item
                 label="Difficulty"
                 value={r.difficulties.length ? r.difficulties.map((d) => DIFFICULTY_BY_ID[d]?.name ?? d).join(", ") : "Balanced mix (all)"}
@@ -158,22 +161,40 @@ export default async function RequestPage({
                 <span className="mt-0.5 block">{r.review_note}</span>
               </p>
             )}
-            {/* Once a bucket sample (head + wrist, UMI) has its keys, a "we're preparing it" email would only confuse. */}
-            {!(bucketSample && r.access_sent_at) && (
-              <CustomerEmail
-                token={r.token}
-                what={dataset ? "Confirmation" : bucketSample ? "Preparing notice" : "Google Drive link"}
-                sentAt={r.customer_emailed_at ? formatDateTime(r.customer_emailed_at) : null}
-                error={r.customer_email_error}
-              />
+            <CustomerEmail
+              token={r.token}
+              what={dataset ? "Confirmation" : portal ? "Sign-in link" : "Google Drive link"}
+              sentAt={r.customer_emailed_at ? formatDateTime(r.customer_emailed_at) : null}
+              error={r.customer_email_error}
+            />
+            {portal && (
+              <div className="mt-4 border-t border-line pt-4">
+                <p className="mb-2 text-xs text-muted">&ldquo;Send again&rdquo; emails a new password: the old one stops working and the page is open 7 more days.</p>
+                {access?.error ? (
+                  <p role="alert" className="rounded-lg bg-warn-50 px-3 py-2 text-sm">{access.error}</p>
+                ) : (
+                  <SampleAccess
+                    token={r.token}
+                    info={
+                      access?.data
+                        ? {
+                            bound: !!access.data.bound_at,
+                            boundAt: access.data.bound_at ? formatDateTime(access.data.bound_at) : null,
+                            lastSeen: access.data.last_seen_at ? formatDateTime(access.data.last_seen_at) : null,
+                            expires: formatDateTime(access.data.expires_at),
+                            expired: new Date(access.data.expires_at).getTime() < Date.now(),
+                          }
+                        : null
+                    }
+                  />
+                )}
+              </div>
             )}
             <div className="mt-4 border-t border-line pt-4 empty:hidden">
               <ReviewPanel
                 token={r.token}
                 status={r.status}
                 kind={r.kind}
-                bucketSample={bucketSample}
-                setupName={SETUP_BY_ID[r.capture_setup]?.name ?? r.capture_setup}
                 email={r.email}
                 access={r.access_sent_at ? { bucket: r.access_bucket, keyId: r.access_key_id, sentAt: formatDateTime(r.access_sent_at) } : null}
               />

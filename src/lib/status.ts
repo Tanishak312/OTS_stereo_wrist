@@ -27,9 +27,9 @@ export function statusView(status: RequestStatus, kind: RequestKind) {
   return { label: STATUS_BY_ID[status]?.label ?? status, tone: STATUS_BY_ID[status]?.tone ?? ("neutral" as const) };
 }
 
-/** A sample with no Drive folder (head + wrist, UMI): its first email says it's being prepared, and an admin sends a shared bucket's keys later. */
-export function sampleByBucket(r: { kind: RequestKind; capture_setup: string }) {
-  return r.kind === "sample" && setupById(r.capture_setup)?.sample === "bucket";
+/** A sample on its own sign-in page (head + wrist, UMI): emailed a link + password, opened on one browser. */
+export function samplePortal(r: { kind: RequestKind; capture_setup: string }) {
+  return r.kind === "sample" && setupById(r.capture_setup)?.sample === "portal";
 }
 
 /**
