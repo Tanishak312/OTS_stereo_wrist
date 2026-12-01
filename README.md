@@ -223,9 +223,11 @@ The old download page, presigned links, S3 copy and worker are in [archive/old-d
   repeated episode ids. Operator id, age, gender and handedness are not imported.
 - **Photos:** paths live in [src/lib/catalog.ts](src/lib/catalog.ts) (setups, domains) and
   [src/components/kiosk/Landing.tsx](src/components/kiosk/Landing.tsx). Anything without a file shows a grey placeholder.
-  - Landing: `public/images/robot-hand.jpeg`, `public/images/hero-section-explore-dataset.jpeg`
-    (the explore artwork has its title, badge and arrow baked in, so nothing is overlaid).
-  - Step 1: `public/images/step-1-egocentric-repair.jpeg`, `public/images/step-1-head.jpeg`.
+  - Landing: `public/images/robot-hand.jpeg`, `public/images/hero-section-explore-dataset-2.jpeg`
+    (desktop) and `public/images/explore-mobile.jpeg` (phone); the explore artwork has its title,
+    badge and arrow baked in, so nothing is overlaid.
+  - Step 1: `public/images/step-1-egocentric-repair.jpeg`, `public/images/step-1-head-wrist.jpeg`,
+    `public/images/step-1-umi-handheld.jpeg`.
   - Step 2: `public/domains/*.jpeg` — 8 of 21 domains so far (the ones visible before "View all").
 - **Motion:** one easing and a small set of entrances in [src/app/globals.css](src/app/globals.css)
   (`animate-fade-up`, `-enter-forward/back`, `-pop`, …) plus `stagger()` / `useCountUp()` in

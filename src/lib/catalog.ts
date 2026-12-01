@@ -95,7 +95,7 @@ export const SETUPS: CaptureSetup[] = [
     id: "umi",
     name: "UMI mono head + wrist grippers",
     detail: "handheld grippers",
-    image: "/images/step-1-umi-grippers.jpeg",
+    image: "/images/step-1-umi-handheld.jpeg",
     delivery: "Head + 2 gripper-camera MP4s (1080p, 30 fps), IMU + calibration",
     graded: false,
     gbPerHour: 15,
@@ -253,7 +253,7 @@ export const DEVICES: { id: SetupId; name: string; summary: string; image: strin
     id: "umi",
     name: "UMI gripper rig",
     summary: "Two handheld grippers, each with its own camera, plus a head camera, so every grasp is seen up close.",
-    image: "/images/step-1-umi-grippers.jpeg",
+    image: "/images/step-1-umi-handheld.jpeg",
     specs: [
       ["Cameras", "3: head, left gripper, right gripper"],
       ["Head camera", "Mono, 1920 × 1080"],
