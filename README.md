@@ -122,6 +122,13 @@ dashboard, not by the app.
    insert into public.ots_admins (user_id, email)
    select id, email from auth.users where email = 'someone@awign.com';
    ```
+13. **Lead tracking.** SQL editor → run [supabase/019_lead_feed.sql](supabase/019_lead_feed.sql). It lets
+   Awign Forms (the `awign-forms` lead dashboard) copy every request every 10 minutes, so the team tracks
+   kiosk leads next to the website and marketplace ones. It reads through `ots_lead_feed()`, a read-only
+   function behind a feed key: contact and request fields only, never bucket or access-key details, and
+   no service-role key leaves this project. Then run the `insert into public.ots_feed_keys …` line that
+   `npm run ots:feed-key` prints in awign-forms (it holds only the key's hash). Revoke with
+   `delete from public.ots_feed_keys where label = 'awign-forms';`. Nothing in this app changes.
 
 ## Request lifecycle
 
